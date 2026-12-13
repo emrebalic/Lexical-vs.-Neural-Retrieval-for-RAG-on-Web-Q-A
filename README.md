@@ -33,10 +33,12 @@ logs/            run logs and LLM-call logs (not committed)
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cu124
-.venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env   # then fill in LLM_API_BASE, LLM_API_KEY, LLM_MODEL_ID
+.venv\Scripts\python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+.venv\Scripts\python -m pip install --no-cache-dir -r requirements.txt
+copy .env.example .env   # then put your key in LLM_API_KEY
 ```
+
+The CPU build of PyTorch is used: the dense embeddings are computed once and cached.
 
 ## Dataset
 
