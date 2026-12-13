@@ -9,6 +9,7 @@
   h1 { font-size: 16pt; margin: 0 0 2pt 0; }
   h2 { font-size: 11.5pt; margin: 11pt 0 3pt 0; border-bottom: 1px solid #bbb; padding-bottom: 1pt; }
   h3 { font-size: 10pt; margin: 7pt 0 2pt 0; }
+  h2, h3 { break-after: avoid; }
   p { margin: 3pt 0 4pt 0; text-align: justify; }
   ul, ol { margin: 2pt 0 4pt 0; padding-left: 16pt; }
   li { margin: 1pt 0; }
@@ -27,7 +28,7 @@
   .best { font-weight: bold; }
   .small { font-size: 8.5pt; }
   .page-break { break-before: page; }
-  .refs li { font-size: 8.6pt; }
+  .refs { columns: 2; column-gap: 14pt; margin-top: 2pt; } .refs li { font-size: 7.8pt; line-height: 1.25; break-inside: avoid; }
 </style>
 </head>
 <body>
@@ -53,18 +54,17 @@ what cost? It compares <b>TF-IDF</b> (baseline), <b>BM25</b> (alternative) and <
 </table>
 
 <h2>2. Dataset</h2>
-<p><b>FiQA-2018</b> (financial opinion question answering, Maia et al. 2018), in its BEIR version (Thakur et al. 2021; source: <code>https://github.com/beir-cellar/beir</code>, file <code>https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/fiqa.zip</code>, also <code>BeIR/fiqa</code> on Hugging Face):
+<p><b>FiQA-2018</b> (financial opinion question answering, Maia et al. 2018), in its BEIR version (Thakur et al. 2021; source: https://github.com/beir-cellar/beir, Hugging Face <code>BeIR/fiqa</code>):
 57,638 answers taken from StackExchange and Reddit posts, 6,648 questions split into train / dev / test (5,500 / 500 / 648),
 and binary relevance judgments. The task is to rank the answers for each question. Agent 1 normalises the text (HTML
 entities, Unicode NFKC, whitespace); Agent 2 removes 38 empty answers, merges 2 exact duplicates (remapping their
 judgments) and removes 2 unjudged questions. The final corpus has <b>57,598 answers</b> (mean 133 words, median 43 distinct
 terms, vocabulary 79,987 terms after English stop-word removal). The <b>648 test questions</b> (1,706 judgments, 2.63 relevant
 answers per question) are the hold-out set used for every reported score; the 500 dev questions are used only to tune
-BM25. The train split is not needed because no model is trained.</p>
+BM25. No model is trained, so the train split is not used.</p>
 
 <h2>3. Design</h2>
-<p>The system follows the assignment's architecture: the user talks only to the <b>main agent</b>; the main agent sees each of
-the six <b>task agents</b> as a tool (<code>StartTaskAgent</code>) plus an <code>ask_user</code> tool. Every agent is a smolagents
+<p>The user talks only to the <b>main agent</b>, which sees each of the six <b>task agents</b> as a tool (<code>StartTaskAgent</code>) plus an <code>ask_user</code> tool. Every agent is a smolagents
 <code>ToolCallingAgent</code> that decides each step by calling the LLM with its role and rules, the tools it may use, its task
 and the steps so far. Task agents work only through Python tools that read and write files in a shared
 <code>workspace/</code> folder; tools return reports with paths, counts and statistics, so <b>no dataset content is sent to the
@@ -77,9 +77,8 @@ LLM</b>, and every number in a report is copied from a tool result. Figure 1 (fi
 approval is parsed from the user's words (<code>is_approval</code>).</li>
 <li>Each task agent returns <code>{agent, status, report, tool_results}</code>; the main agent receives the tools' own JSON numbers next to the
 LLM-written report, and the evaluation tool computes every difference and relative change, so no agent needs to do arithmetic.</li>
-<li><code>LoggedModel</code> (a subclass of <code>OpenAIServerModel</code>) logs every LLM call: agent, messages sent, answer, tokens, seconds.</li>
-<li>All tunable parameters are in <code>src/params.py</code> (k, BM25 k1/b, outlier thresholds, corpus fraction, <code>DISABLED_AGENTS</code>), so a
-parameter can be changed or an agent switched off live in a few seconds.</li>
+<li><code>LoggedModel</code> (a subclass of <code>OpenAIServerModel</code>) logs every LLM call: agent, messages, answer, tokens, seconds.
+All tunable parameters, including <code>DISABLED_AGENTS</code>, are in <code>src/params.py</code>.</li>
 </ul>
 
 
@@ -162,11 +161,11 @@ Answer: final_answer("status: success\nsummary: Successfully filtered the FiQA-2
 <tr><th>Who</th><th>Message (shortened)</th></tr>
 <tr><td>User</td><td>Rank the FiQA-2018 answers for the test questions with TF-IDF, BM25 (k1=0.9, b=0.4) and dense retrieval (all-MiniLM-L6-v2), top 100 results per query. Detect length outliers and near-duplicate answers, and compare the three algorithms.</td></tr>
 <tr><td>Main agent</td><td>I will execute the following plan ... 1. Transformation ... 6. Evaluation; Algorithms &amp; parameters ...; outliers: detect first, then ask you. Does this plan look good? Should I proceed?</td></tr>
-<tr><td>User</td><td>Yes, approved. <i>(the six agents start one by one; after agent 4:)</i></td></tr>
-<tr><td>Main agent</td><td>The outlier detection found 643 documents (1.12% of corpus): 204 short (&lt; 11.54 words), 358 long (&gt; 743.60 words), 81 near-duplicates (cosine &ge; 0.98). Note: 27 of these are judged test documents ... Should I remove these 643 outliers ...?</td></tr>
+<tr><td>User</td><td>Yes, approved. <i>(agents 1-4 run one by one, then:)</i></td></tr>
+<tr><td>Main agent</td><td>The outlier detection found 643 documents (1.12% of corpus): 204 short (&lt; 11.54 words), 358 long (&gt; 743.60 words), 81 near-duplicates (cosine &ge; 0.98). ... 27 are judged test documents ... Should I remove these 643 outliers ...?</td></tr>
 <tr><td>User</td><td>No, do not do it. <i>(Agent 4 applies "keep"; agents 5 and 6 run; final table of the three algorithms, 139 s after the start.)</i></td></tr>
 <tr><td>User</td><td>Set BM25 k1 to 1.2 and b to 0.75 and run only the last two agents again, with run tag bm25_k1_1.2.</td></tr>
-<tr><td>Main agent</td><td>Short plan (Execution, Evaluation with tag bm25_k1_1.2), asks again, user approves; only agents 5 and 6 run. Result: BM25 NDCG@10 0.2266 vs 0.2348 with the defaults.</td></tr>
+<tr><td>Main agent</td><td>Short plan, approved; only agents 5 and 6 run. BM25 NDCG@10 0.2266 vs 0.2348 with the defaults.</td></tr>
 </table>
 
 <h2>4. Algorithms</h2>
@@ -183,8 +182,7 @@ Answer: final_answer("status: success\nsummary: Successfully filtered the FiQA-2
 </table>
 <p>All three return the top 100 answers per question. Evaluation uses P@1/5/10, MAP@100, NDCG@10 (linear gain, as in BEIR) and
 Recall@100; ranking agreement uses the overlap of the top-10 lists and Kendall tau over the answers common to both top-100
-lists; significance uses the paired Wilcoxon signed-rank test on per-question NDCG@10. The metrics have unit tests with
-hand-computed values (<code>tests/</code>).</p>
+lists; significance uses the paired Wilcoxon signed-rank test on per-question NDCG@10. The metrics are unit-tested.</p>
 
 <h2>5. Use case: the three screens</h2>
 <p>The use case is the interaction of Section 3: the user types the task on the <b>Workflow Runner &amp; Agent Monitor</b>
@@ -216,22 +214,20 @@ Search includes encoding the 648 questions.</div>
 </table>
 
 <p><b>Effect of k</b> (Figure 5). Dense leads at every cut-off: P@1 0.346 vs 0.205 (BM25) and 0.148 (TF-IDF); Recall@100 0.706
-vs 0.514 and 0.476. NDCG@k first dips at k = 3 and then rises with k, because more of the 2.6 relevant answers per question
-enter the list. <b>BM25 parameters</b> (Figure 6): a 5 &times; 5 grid on the 500 dev questions gives the best NDCG@10 0.2432
-at k1 = 0.9, b = 0.4, the values we had chosen from the literature, so the tuned run equals the default run on test.
-The surface is flat (0.208 to 0.243); large b hurts most, because FiQA answers vary greatly in length and full length
-normalisation over-penalises long, informative answers. The user's follow-up k1 = 1.2, b = 0.75 (the classical defaults)
+vs 0.514 and 0.476. NDCG@k rises with k as more of the 2.6 relevant answers per question enter the list. <b>BM25 parameters</b> (Figure 6): a 5 &times; 5 grid on the 500 dev questions gives the best NDCG@10 0.2432
+at k1 = 0.9, b = 0.4; these are our defaults, so the tuned run equals the default run.
+The surface is flat (0.208 to 0.243); large b hurts most, as full length normalisation over-penalises long, informative answers. The user's follow-up k1 = 1.2, b = 0.75 (the classical defaults)
 gave 0.2266 on test, which agrees with the dev grid (0.2334).</p>
 <p><b>Outlier removal</b> (Figure 7). IQR on log length flags 204 very short (&lt; 11.5 words) and 358 very long (&gt; 744 words)
 answers, and cosine &ge; 0.98 between embeddings flags 81 near-duplicates: 643 answers (1.1%). Removing them changes
 NDCG@10 by +0.0038 for TF-IDF (p = 2&middot;10<sup>-5</sup>), +0.0027 for dense (p = 0.005) and -0.0007 for BM25 (p = 0.42), but
-deletes 27 judged answers and leaves 4 test questions without any relevant answer. The gain is real for TF-IDF, which
-favours short answers that repeat query words, but small; keeping the corpus intact is the safer default.</p>
+deletes 27 judged answers and leaves 4 test questions without any relevant answer. The gain is small; keeping the corpus
+intact is the safer default.</p>
 <p><b>Scaling</b> (Figures 8 and 9). On 10 / 50 / 100% of the corpus (5,757 / 28,802 / 57,598 answers, all judged answers kept)
 time and memory of every method grow linearly. TF-IDF and BM25 need 0.36-0.37 s and 113 MB on the full corpus;
 dense needs 169 MB and about 2 s, almost all for encoding the 648 questions. The real cost of dense retrieval is encoding the corpus: about 46 answers per second on this
-CPU, 20.5 minutes for FiQA, against 0.07 s to build the BM25 index. Among the workflow steps, near-duplicate detection grows
-fastest (0.16 / 1.86 / 5.98 s), as expected from its quadratic pairwise comparison. Scores fall as the corpus grows
+CPU, 20.5 minutes for FiQA, against 0.07 s to build the BM25 index. Near-duplicate detection is the fastest-growing
+workflow step (0.16 / 1.86 / 5.98 s), as its pairwise comparison is quadratic. Scores fall as the corpus grows
 (dense NDCG@10 0.570 / 0.430 / 0.368) because a larger corpus contains more distracting answers; the ranking of the three
 methods is the same at every size.</p>
 <p><b>Agents and LLM</b> (Figure 10). A complete run needed 25 LLM calls (main agent 10, task agents 2-4 each) and 100 s:
@@ -243,10 +239,8 @@ input tokens, as each call carries the growing history. The GUI run with a follo
 emergency fund?") while good answers use different words (savings account, money market, liquidity). The dense model
 handles this vocabulary mismatch and gains +0.133 NDCG@10 over BM25 (+57% relative) without any training on FiQA. BM25
 improves on TF-IDF mostly through tf saturation and moderate length normalisation. The low overlap between lexical and dense
-top-10 lists (16-17%) shows the methods find different answers, which suggests that combining them would help. For a RAG
-system on this kind of data, dense retrieval is clearly worth its cost: the one-time encoding is minutes, and the query-time
-cost is one small encoder pass. BM25 remains the right choice when the corpus changes constantly or no encoding budget
-exists. The agent layer became reliable once the key rules were enforced in code, not only in prompts.</p>
+top-10 lists (16-17%) shows the methods find different answers, which suggests that combining them would help. For RAG on such data, dense retrieval is worth its one-time encoding cost; BM25 remains the choice when
+the corpus changes constantly or there is no encoding budget. The agent layer became reliable once the key rules were enforced in code, not only in prompts.</p>
 
 <h2>8. Technical challenges</h2>
 <ul>
