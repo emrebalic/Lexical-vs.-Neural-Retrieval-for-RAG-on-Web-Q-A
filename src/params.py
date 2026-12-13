@@ -26,6 +26,12 @@ EMBED_BATCH = 64
 OUTLIER_IQR_FACTOR = 1.5    # fences on log(word count): Q1 - f*IQR, Q3 + f*IQR
 NEAR_DUP_THRESHOLD = 0.98   # cosine similarity of embeddings
 
+# Agents
+DISABLED_AGENTS: list[str] = []   # e.g. ["outlier_detection_agent"] switches that agent off
+TASK_AGENT_MAX_STEPS = 6
+MAIN_AGENT_MAX_STEPS = 30
+MAX_RETRIES = 1                   # times the main agent may repeat a failed task agent
+
 # Experiments
 CORPUS_FRACTION = 1.0       # share of the corpus to rank (all judged documents are always kept)
 SEED = 42

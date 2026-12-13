@@ -15,8 +15,11 @@ Read these in full before you plan, build or change anything:
 ## Commands
 
 - `.venv\Scripts\python -m pip install --no-cache-dir -r requirements.txt`: install (after CPU PyTorch, see `README.md`)
-- `<TODO: tests command, once tests exist>`
-- `<TODO: Streamlit command, once app/ has an entry point>`
+- `.venv\Scripts\python -m pytest -q tests`: unit tests of the ranking measures and BM25 weights
+- `.venv\Scripts\python -m streamlit run app/streamlit_app.py`: the GUI at http://localhost:8501
+- `.venv\Scripts\python -m src.agents.cli "<task>"`: talk to the main agent in the terminal
+- `.venv\Scripts\python -m experiments.run_pipeline [--remove-outliers]`: the six steps with the tools only (no LLM), the reference for the agents' numbers
+- `.venv\Scripts\python -m experiments.scripted_run`: the agent workflow with scripted user answers
 
 Use `.venv\Scripts\python`, never the system Python: the system one lacks the packages.
 
@@ -29,9 +32,10 @@ Use `.venv\Scripts\python`, never the system Python: the system one lacks the pa
 ## Layout
 
 - `src/config.py`: every path and setting. Import locations from here; don't hard-code paths.
-- `src/tools/`: data operations as plain Python functions, used as agent tools
-- `src/agents/`: main agent, six task agents, LLM-call logging
-- `app/`: Streamlit GUI, three screens
+- `src/params.py`: every tunable parameter, including `DISABLED_AGENTS` to switch a task agent off
+- `src/tools/`: data operations as plain Python functions, used as agent tools; `paths.py` names the workspace files
+- `src/agents/`: `main_agent.py` (orchestrator, `ask_user`, approval rules), `task_agents.py` (the six agents and their tools), `llm.py` (logged model), `recorder.py` (run log)
+- `app/`: Streamlit GUI; one `page_*.py` per screen, `session.py` runs the main agent in a thread
 - `experiments/`: performance analysis scripts; final tables and figures in `experiments/results/`
 - `data/raw/`, `workspace/`, `logs/`: generated at run time and not committed, because they are large or rebuilt by the tools
 
