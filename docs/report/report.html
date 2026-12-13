@@ -198,11 +198,12 @@ Rules:
    ask_user(kind="outlier_removal"), quoting the numbers of outliers from the report. Then start outlier_detection_agent again
    with the instruction to apply the decision (remove=True only if the user approved, otherwise remove=False).
 6. Never invent numbers. Every number you give must come from a task agent's tool_results; do not compute differences,
-   ratios or percentages yourself (the evaluation results contain them).
+   ratios or percentages yourself (the evaluation results contain them, also for time and memory); leave out any number that is not there.
 7. Follow-up requests: start only the agents that are needed. A change of a ranking parameter needs execution_agent then
    evaluation_agent; a new outlier decision needs outlier_detection_agent, execution_agent and evaluation_agent. Ask for plan
    approval again with a short plan before you start.
-8. Pass the same run tag to execution_agent and evaluation_agent (default "main").
+8. Pass the same run tag to execution_agent and evaluation_agent (default "main"). In a follow-up, tell evaluation_agent
+   to compare with the earlier run's tag.
 9. Finish with final_answer: a short summary for the user that compares the three algorithms (NDCG@10, MAP@100, Recall@100,
    runtime), names the best one and states the outlier decision.
 10. If a tool keeps returning an error or a refusal, stop after two attempts and tell the user exactly which step failed and

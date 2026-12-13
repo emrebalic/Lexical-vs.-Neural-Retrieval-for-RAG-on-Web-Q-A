@@ -24,8 +24,28 @@ def load_run(tag: str, method: str, doc_ids: np.ndarray) -> dict[str, list[str]]
     return {q: list(doc_ids[r]) for q, r in zip(z["query_ids"], z["rows"])}
 
 
-def evaluate_runs(tag: str = "main", ks: tuple = params.EVAL_KS) -> dict:
-    """Precision@k, MAP@100, NDCG@10, Recall@100 per method; agreement and Wilcoxon per pair."""
+def change(new: float, old: float) -> dict:
+    """Difference and relative change, so that no agent has to compute them."""
+    return {"difference": round(new - old, 6),
+            "relative change (%)": round(100 * (new / old - 1), 2) if old else None}
+
+
+def cost_comparison(meta: dict, a: str, b: str) -> dict:
+    """Time and memory of algorithm b against algorithm a, from the execution report."""
+    out = {}
+    for key in ("total_seconds", "peak_memory_mb"):
+        va, vb = meta["algorithms"][a][key], meta["algorithms"][b][key]
+        out[f"{key} difference ({b} - {a})"] = round(vb - va, 4)
+        out[f"{key} ratio ({b} / {a})"] = round(vb / va, 2) if va else None
+    return out
+
+
+def evaluate_runs(tag: str = "main", ks: tuple = params.EVAL_KS, compare_with: str = "") -> dict:
+    """Precision@k, MAP@100, NDCG@10, Recall@100 per method; agreement, Wilcoxon and cost per pair.
+
+    compare_with names an earlier, evaluated run: the report then gives, per method in both runs,
+    the change of every measure, of the time and of the memory against that run.
+    """
     with measure() as m:
         meta = load_json(paths.RUNS_DIR / f"{tag}_meta.json")
         methods = list(meta["algorithms"])
@@ -69,7 +89,8 @@ def evaluate_runs(tag: str = "main", ks: tuple = params.EVAL_KS) -> dict:
                                    f"overlap@{ak}": float(np.mean(ov)),
                                    f"kendall_tau_common@{params.TOP_K}": float(np.mean(kt)),
                                    "queries_with_tau": len(kt),
-                                   f"wilcoxon_{ndcg}": metrics.wilcoxon(xa, xb)}
+                                   f"wilcoxon_{ndcg}": metrics.wilcoxon(xa, xb),
+                                   **cost_comparison(meta, a, b)}
 
     report = {
         "tag": tag, "query_split": meta["query_split"], "queries_evaluated": len(queries),
@@ -81,4 +102,22 @@ def evaluate_runs(tag: str = "main", ks: tuple = params.EVAL_KS) -> dict:
         "outputs": [str(eval_path(tag)), str(per_query_path(tag))],
         "seconds": m["seconds"],
     }
+    if compare_with:
+        report[f"change vs run '{compare_with}'"] = compare_runs(report, meta, compare_with)
     return save_json(eval_path(tag), report)
+
+
+def compare_runs(report: dict, meta: dict, other_tag: str) -> dict:
+    """Change of each measure, of the total time and of the peak memory, per method in both runs."""
+    if not eval_path(other_tag).exists():
+        return {"error": f"run '{other_tag}' has not been evaluated"}
+    other = load_json(eval_path(other_tag))
+    other_meta = load_json(paths.RUNS_DIR / f"{other_tag}_meta.json")
+    out = {}
+    for mth, values in report["measures"].items():
+        if mth not in other["measures"]:
+            continue
+        out[mth] = {c: change(v, other["measures"][mth][c]) for c, v in values.items() if c in other["measures"][mth]}
+        for key in ("total_seconds", "peak_memory_mb"):
+            out[mth][key] = change(meta["algorithms"][mth][key], other_meta["algorithms"][mth][key])
+    return out

@@ -57,4 +57,8 @@ Dense encoding was measured separately: 2,941 / 5,757 / 57,598 docs in 65 / 122 
   agent off, with the expected effects (kept out of the zip). Fixed two demo risks: a switched-off outlier agent no
   longer leaves an earlier removal mask in effect, and Results & Analysis reads the measure names from the run, so
   changing `NDCG_K`, `TOP_K` or `AGREEMENT_K` does not break the screen
+- [x] Demo rehearsal (2026-12-13, runs 20261213_210827 and 211803): the main agent had computed a runtime ratio
+  itself ("4.3x slower", wrong). `evaluate_rankings` now returns the time and memory difference and ratio per pair,
+  and with `compare_with` the change of every measure, time and memory against an earlier run; main rules 6 and 8
+  (and Listing 2 in the report) say so. In the rerun every ratio in the final answers came from the tool.
 - [ ] The owner emails the zip (not done by the agent)

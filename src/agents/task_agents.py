@@ -161,18 +161,22 @@ def make_specs(rec: RunRecorder) -> list[AgentSpec]:
 
     # Agent 6 - Evaluation
     @tool
-    def evaluate_rankings(tag: str = "main") -> str:
+    def evaluate_rankings(tag: str = "main", compare_with: str = "") -> str:
         """Evaluate the saved rankings of a run on its queries: Precision@k, MAP@100, NDCG@10,
-        Recall@100 per algorithm; overlap, Kendall tau and a Wilcoxon test per pair.
+        Recall@100 per algorithm; overlap, Kendall tau, a Wilcoxon test and the time and memory
+        difference and ratio per pair.
 
         Args:
             tag: Name of the run to evaluate (the tag given to the execution agent).
+            compare_with: Tag of an earlier, evaluated run to compare with (for example "main"
+                when a follow-up reruns an algorithm with other parameters); empty for none.
 
         Returns:
             JSON report with the mean measures per algorithm, the best algorithm per measure,
-            and the agreement and significance results.
+            the agreement, significance and cost results, and, with compare_with, the change of
+            every measure, of the time and of the memory against the earlier run.
         """
-        return result("evaluate_rankings", evaluation.evaluate_runs(tag))
+        return result("evaluate_rankings", evaluation.evaluate_runs(tag, compare_with=compare_with))
 
     return [
         AgentSpec("transformation_agent", "Data Transformation",
