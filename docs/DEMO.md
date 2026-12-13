@@ -65,7 +65,7 @@ gömme modeli CPU'da yaklaşık 20 dakika kodlama demektir. Sorulursa nedenini s
 | 5 Execution | `src/tools/retrieval.py`, `run_algorithms` | `report["algorithms"][method] = {...}` |
 | 6 Evaluation | `src/tools/evaluation.py`, `evaluate_runs` | `report = {...}` |
 
-`AgentSpec` görev cümleleri `task_agents.py` satır 178-212 arasında. Ana ajan araç sonuçlarını
+`AgentSpec` görev cümleleri `task_agents.py` satır 182-217 arasında. Ana ajan araç sonuçlarını
 `outputs` ve `examples` dışında olduğu gibi görür (`_compact`).
 
 **Hazır örnek A, Execution agent: saniyede sorgu.** `retrieval.py` içinde `"peak_memory_mb": ...`
@@ -78,8 +78,9 @@ satırının altına:
 `task_agents.py` içinde execution agent görevinin sonuna:
 `" Always include queries_per_second of each algorithm in your report."`
 
-Beklenen: TF-IDF ve BM25 saniyede yaklaşık 2.000 sorgu, dense yaklaşık 340 (648 soru / 1,90 s).
-Yorum: dense aramanın süresi neredeyse tamamen soruların kodlanmasıdır.
+Beklenen (2026-12-19'da denendi): TF-IDF yaklaşık 740, BM25 yaklaşık 2.100, dense yaklaşık 300 sorgu/s.
+Yorum: dense aramanın süresi neredeyse tamamen soruların kodlanmasıdır; BM25 sorgusu TF-IDF'ten hızlı,
+çünkü sorgu vektörü ham terim sayısıdır, TF-IDF dönüşümü gerekmez.
 
 **Hazır örnek B, Filtering agent: toplam çıkarılan belge.** `filtering.py` içinde `"docs": {...}`
 sözlüğüne:
@@ -111,6 +112,45 @@ Geri açmak için listeyi boşalt: `[]`.
 Kapatma kodda uygulanır: ana ajan kapalı ajanı araç olarak hiç görmez (`main_agent.py`,
 `build_main_agent`). Aykırı değer ajanı kapalıyken önceki koşunun maskesi de kullanılmaz
 (`retrieval.py`, `select_documents`).
+
+## 4. Yeni bir ölçü ekle (örnek: MRR@10)
+
+2026-12-19'da denendi; Results ekranı yeni ölçüyü kendiliğinden gösterir. İki dosya, değerlendirme
+ajanı yeniden çalışır.
+
+1. `src/tools/metrics.py` içinde `def ndcg_at_k` satırının üstüne:
+
+```python
+def reciprocal_rank(ranked, rel, k):
+    """1 / rank of the first relevant document in the top k (0 if none)."""
+    for i, d in enumerate(ranked[:k], start=1):
+        if d in rel:
+            return 1 / i
+    return 0.0
+```
+
+2. `src/tools/evaluation.py` içinde `row[f"Recall@{params.RECALL_K}"] = ...` satırının altına:
+
+```python
+                row[f"MRR@{params.NDCG_K}"] = metrics.reciprocal_rank(ranked, r, params.NDCG_K)
+```
+
+Takip mesajı: "Evaluate the main run again." Beklenen MRR@10: TF-IDF 0.2052, BM25 0.2863, dense 0.4442.
+Yorum: dense ilk ilgili cevabı ortalama daha üst sıraya koyuyor (MRR = 1 / ilk ilgili cevabın sırası).
+
+## 5. Değerlendirmeyi dev sorularıyla yap
+
+Kodsuz: takip mesajı "Rerun the algorithms and the evaluation on the dev queries with run tag dev."
+Kodla: `src/params.py` satır 38 `QUERY_SPLIT = "dev"`. Beklenen (denendi): 500 soru, NDCG@10 TF-IDF 0.1812,
+BM25 0.2432, dense 0.3881. Sıralama testtekiyle aynı; yöntemler arasındaki fark tesadüf değil.
+
+## 6. Ajan davranışını değiştir (istem)
+
+- Ana ajanın kuralları: `src/agents/main_agent.py`, `MAIN_INSTRUCTIONS` (satır 11-49). Örneğin özetin
+  Türkçe olmasını isterse kural 9'un sonuna "Write the final answer in Turkish." ekle.
+- Bütün görev ajanlarının ortak kuralları: `src/agents/task_agents.py`, `COMMON_RULES` (satır 19-33).
+- Tek bir ajanın rolü: aynı dosyada o ajanın `AgentSpec` görev cümlesi.
+- LLM modeli: `.env` içinde `LLM_MODEL_ID` (anahtarı ekranda gösterme). Sıcaklık 0: `src/agents/llm.py`.
 
 ## Etkiyi anlatma kalıbı
 
