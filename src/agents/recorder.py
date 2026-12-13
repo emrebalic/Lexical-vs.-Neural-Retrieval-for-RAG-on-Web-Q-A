@@ -61,9 +61,9 @@ class RunRecorder:
             self._write(self.llm_log, rec)
 
     def ask(self, question: str, kind: str) -> str:
-        self.event("question", kind=kind, text=question)
+        self.event("question", topic=kind, text=question)
         answer = self.ask_handler(question)
-        self.event("answer", kind=kind, text=answer)
+        self.event("answer", topic=kind, text=answer)
         return answer
 
     def set_status(self, agent: str, status: str) -> None:

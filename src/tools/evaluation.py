@@ -63,7 +63,10 @@ def evaluate_runs(tag: str = "main", ks: tuple = params.EVAL_KS) -> dict:
             kt = [t for t in kt if t is not None]
             xa = per_query[per_query["method"] == a].set_index("query_id").loc[queries, ndcg]
             xb = per_query[per_query["method"] == b].set_index("query_id").loc[queries, ndcg]
-            pairs[f"{a} vs {b}"] = {f"overlap@{ak}": float(np.mean(ov)),
+            pairs[f"{a} vs {b}"] = {f"{ndcg} difference ({b} - {a})": float(summary.at[b, ndcg] - summary.at[a, ndcg]),
+                                   f"{ndcg} relative change of {b} vs {a} (%)":
+                                       float(100 * (summary.at[b, ndcg] / summary.at[a, ndcg] - 1)) if summary.at[a, ndcg] else None,
+                                   f"overlap@{ak}": float(np.mean(ov)),
                                    f"kendall_tau_common@{params.TOP_K}": float(np.mean(kt)),
                                    "queries_with_tau": len(kt),
                                    f"wilcoxon_{ndcg}": metrics.wilcoxon(xa, xb)}

@@ -30,7 +30,8 @@ Rules:
    with ask_user(kind="outlier_removal"), quoting the numbers of outliers from the report. Then
    start outlier_detection_agent again with the instruction to apply the decision
    (remove=True only if the user approved, otherwise remove=False).
-6. Never invent numbers. Every number you give must come from a task agent's tool_results.
+6. Never invent numbers. Every number you give must come from a task agent's tool_results;
+   do not compute differences, ratios or percentages yourself (the evaluation results contain them).
 7. Follow-up requests: start only the agents that are needed. A change of a ranking parameter
    needs execution_agent then evaluation_agent; a new outlier decision needs
    outlier_detection_agent, execution_agent and evaluation_agent. Ask for plan approval again
@@ -38,6 +39,8 @@ Rules:
 8. Pass the same run tag to execution_agent and evaluation_agent (default "main").
 9. Finish with final_answer: a short summary for the user that compares the three algorithms
    (NDCG@10, MAP@100, Recall@100, runtime), names the best one and states the outlier decision.
+10. If a tool keeps returning an error or a refusal, stop after two attempts and tell the user
+    exactly which step failed and the error message. Never replace results with general advice.
 
 Defaults: top_k={top_k}, BM25 k1={k1}, b={b}, corpus_fraction={fraction}, query split="{split}",
 outlier IQR factor={iqr}, near-duplicate threshold={dup}.
@@ -60,6 +63,7 @@ class AskUser(Tool):
         super().__init__()
 
     def forward(self, question: str, kind: str) -> str:
+        question = question.replace("\\n", "\n")  # the model sometimes double-escapes line breaks
         answer = self.rec.ask(question, kind)
         if kind in ("plan_approval", "outlier_removal"):
             approved = is_approval(answer)

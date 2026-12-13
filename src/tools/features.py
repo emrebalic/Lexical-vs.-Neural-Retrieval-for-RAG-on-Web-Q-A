@@ -8,7 +8,9 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import pickle
+import time
 
 import numpy as np
 import pandas as pd
@@ -36,19 +38,28 @@ def get_encoder():
 
 def encode(texts: list[str], cache_name: str | None = None) -> np.ndarray:
     """L2-normalised embeddings; cached on disk under a hash of the model and the texts."""
+    return encode_with_info(texts, cache_name)[0]
+
+
+def encode_with_info(texts: list[str], cache_name: str | None = None) -> tuple[np.ndarray, dict]:
+    """Embeddings plus whether they came from the cache and how long the encoding took."""
     cache = None
     if cache_name:
         h = hashlib.md5((params.EMBED_MODEL + "\n".join(texts)).encode("utf-8")).hexdigest()[:12]
         cache = paths.CACHE / f"{cache_name}_{h}.npy"
         if cache.exists():
-            return np.load(cache)
+            info = json.loads(cache.with_suffix(".json").read_text()) if cache.with_suffix(".json").exists() else {}
+            return np.load(cache), {"from_cache": True, **info}
+    t0 = time.perf_counter()
     emb = get_encoder().encode(texts, batch_size=params.EMBED_BATCH, normalize_embeddings=True,
                                convert_to_numpy=True, show_progress_bar=len(texts) > 1000)
     emb = emb.astype(np.float32)
+    info = {"encoding_seconds": time.perf_counter() - t0, "device": str(get_encoder().device)}
     if cache:
         cache.parent.mkdir(parents=True, exist_ok=True)
         np.save(cache, emb)
-    return emb
+        cache.with_suffix(".json").write_text(json.dumps(info))
+    return emb, {"from_cache": False, **info}
 
 
 def make_vectorizer() -> CountVectorizer:
@@ -91,10 +102,10 @@ def extract_features(methods: list[str] | None = None) -> dict:
 
     if "dense" in methods:
         with measure() as m:
-            emb = encode(texts, cache_name="docs")
+            emb, info = encode_with_info(texts, cache_name="docs")
             np.save(paths.EMBEDDINGS, emb)
         report["dense"] = {"type": f"dense embeddings ({params.EMBED_MODEL})",
-                           "shape": list(emb.shape), "seconds": m["seconds"]}
+                           "shape": list(emb.shape), "seconds": m["seconds"], **info}
         report["outputs"].append(str(paths.EMBEDDINGS))
 
     return save_json(paths.FEATURES_INFO, report)

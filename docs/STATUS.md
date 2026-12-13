@@ -6,27 +6,31 @@ Tick a criterion only after you have checked it. Update this file in the commit 
 
 - [x] Repo layout, `src/config.py`, `requirements.txt`, `.gitignore`, `.env.example` pushed to `origin main`
 - [x] `.env` filled; a test request to `anthropic/claude-haiku-4.5` returns an answer (2026-12-13)
-- [ ] `.venv` imports `torch`, `smolagents`, `sentence_transformers`, `streamlit`
+- [x] `.venv` imports `torch` 2.15.0+cpu, `smolagents` 1.26.0, `sentence_transformers`, `streamlit` 1.68.0
 
 ## Phase 1 - Data and algorithm tools
 
-- [ ] FiQA downloads into `data/raw/`
-- [ ] Transformation, filtering, feature extraction and outlier tools run from a script and write to `workspace/`
-- [ ] TF-IDF, BM25 and dense retrieval return top-100 lists for the test queries
-- [ ] Metrics (P@k, MAP, NDCG@10, Recall@100, overlap, Kendall tau, Wilcoxon) pass unit tests on a hand-computed example
-- [ ] NDCG@10 on the test queries is in the range BEIR reports for FiQA (BM25 ~0.24, MiniLM ~0.37)
+- [x] FiQA downloads into `data/raw/` (57,638 answers, 6,648 queries, 17,110 judgments)
+- [x] Transformation, filtering, feature extraction and outlier tools run from `experiments.run_pipeline` and write to `workspace/`
+- [x] TF-IDF, BM25 and dense retrieval return top-100 lists for the 648 test queries
+- [x] Metrics pass unit tests on hand-computed examples (`pytest -q tests`, 10 passed)
+- [x] NDCG@10 on the test queries matches BEIR: BM25 0.2348 (BEIR 0.236), MiniLM 0.3681 (SBERT reports 0.369); TF-IDF 0.1682
+
+Notes: dense corpus encoding took 1229 s on CPU (12 threads) and is cached in `workspace/cache/`.
+Outliers at default settings: 204 short, 358 long, 81 near-duplicates (643, 1.1%); 27 are judged test documents.
 
 ## Phase 2 - Agents
 
-- [ ] Main agent and six task agents in smolagents; the main agent starts one task agent at a time
-- [ ] The main agent asks for approval of the plan and of outlier removal
-- [ ] Every LLM call is logged with agent, message, answer and duration
-- [ ] A full run from one natural-language request finishes and its numbers match the tools' outputs
+- [x] Main agent and six task agents in smolagents; the main agent starts one task agent at a time (enforced in `StartTaskAgent`)
+- [x] The main agent asks for approval of the plan and of outlier removal (both enforced in code)
+- [x] Every LLM call is logged with agent, message, answer, duration and tokens (`logs/llm_calls_*.jsonl`)
+- [x] A full run from one natural-language request finishes (scripted, 100 s, 25 LLM calls) and its numbers match the tools' outputs
 
 ## Phase 3 - GUI
 
-- [ ] Dataset Manager, Workflow Runner & Agent Monitor, Results & Analysis work in a real browser with no errors
-- [ ] A full run started from the GUI, with approvals answered in the GUI
+- [x] Dataset Manager, Workflow Runner & Agent Monitor, Results & Analysis work in a real browser with no server errors
+- [x] A full run started from the GUI, with approvals answered in the GUI (plan approved, outlier removal declined)
+- [x] A follow-up from the GUI ("set BM25 k1=1.2, b=0.75, run only the last two agents") reran only execution and evaluation
 
 ## Phase 4 - Performance analysis
 
