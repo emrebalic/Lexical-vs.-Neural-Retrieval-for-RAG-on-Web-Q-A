@@ -1,0 +1,4 @@
+,index s,search s,total s,peak MB,parameters
+TF-IDF,0.10072,0.833045,0.933765,111.935776,"{""k"": 100, ""tf"": ""sublinear"", ""similarity"": ""cosine""}"
+BM25,0.086179,0.501329,0.587507,111.848504,"{""k"": 100, ""k1"": 0.9, ""b"": 0.4}"
+Dense (MiniLM),0.442962,4.514974,4.957936,166.86991,"{""k"": 100, ""model"": ""sentence-transformers/all-MiniLM-L6-v2"", ""similarity"": ""cosine"", ""note"": ""corpus embeddings come from feature extraction; query encoding is timed""}"
