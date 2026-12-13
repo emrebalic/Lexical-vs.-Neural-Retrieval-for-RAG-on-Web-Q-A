@@ -53,4 +53,8 @@ Dense encoding was measured separately: 2,941 / 5,757 / 57,598 docs in 65 / 122 
 - [x] `TP_25011610.zip` built with `make_zip.py`: source, report PDF and two example run logs (2.7 MB, 76 files)
 - [x] GUI checked against section 2.7 of the assignment on 2026-12-13: every function of the three screens works;
   fixed the unreadable highlighted cells and the agreement table on Results & Analysis
+- [x] Demo preparation (2026-12-13): `docs/DEMO.md` lists how to change a parameter, add a report field and switch an
+  agent off, with the expected effects (kept out of the zip). Fixed two demo risks: a switched-off outlier agent no
+  longer leaves an earlier removal mask in effect, and Results & Analysis reads the measure names from the run, so
+  changing `NDCG_K`, `TOP_K` or `AGREEMENT_K` does not break the screen
 - [ ] The owner emails the zip (not done by the agent)

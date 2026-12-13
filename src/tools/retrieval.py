@@ -60,7 +60,9 @@ def select_documents(fraction: float = 1.0, use_outlier_mask: bool = True,
     docs = pd.read_parquet(paths.DOCS_2, columns=["doc_id"])
     mask = np.ones(len(docs), dtype=bool)
     outliers_removed = False
-    if use_outlier_mask and paths.DOC_MASK.exists():
+    # A switched-off outlier agent must not leave the mask of an earlier run in effect.
+    outlier_agent_on = "outlier_detection_agent" not in params.DISABLED_AGENTS
+    if use_outlier_mask and outlier_agent_on and paths.DOC_MASK.exists():
         mask = np.load(paths.DOC_MASK)
         outliers_removed = bool((~mask).any())
     active = np.flatnonzero(mask)

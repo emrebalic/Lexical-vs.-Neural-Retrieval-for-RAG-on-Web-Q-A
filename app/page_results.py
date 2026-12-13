@@ -22,6 +22,8 @@ if not runs:
     st.stop()
 tag = st.selectbox("Run", runs, index=runs.index("main") if "main" in runs else 0)
 ev, meta = load_eval(tag), load_meta(tag)
+# measure names follow src/params.py at evaluation time (NDCG@10, overlap@10, ...); read them from the run
+NDCG = next(m for m in next(iter(ev["measures"].values())) if m.startswith("NDCG@"))
 run_stamp = (paths.WORKSPACE / f"06_evaluation_{tag}.json").stat().st_mtime
 
 st.caption(f"{ev['queries_evaluated']} {ev['query_split']} queries · {meta['documents']:,} documents "
@@ -48,7 +50,7 @@ with tab_m:
     rt = algos[["index s", "search s"]].astype(float).reset_index(names="algorithm")
     st.plotly_chart(px.bar(rt, x="algorithm", y=["index s", "search s"], title="Runtime (s)"), width="stretch")
     pq = load_per_query(tag, run_stamp).replace({"method": NAMES})
-    st.plotly_chart(px.box(pq, x="method", y="NDCG@10", points=False, title="Per-query NDCG@10"), width="stretch")
+    st.plotly_chart(px.box(pq, x="method", y=NDCG, points=False, title=f"Per-query {NDCG}"), width="stretch")
 
 with tab_q:
     loaded = load_tables(stamp())
@@ -67,9 +69,9 @@ with tab_q:
         q_ids, rows, scores = load_run(tag, m, run_stamp)
         i = list(q_ids).index(choice)
         col.markdown(f"#### {NAMES[m]}")
-        ndcg = pq[(pq["method"] == NAMES[m]) & (pq["query_id"] == choice)]["NDCG@10"]
+        ndcg = pq[(pq["method"] == NAMES[m]) & (pq["query_id"] == choice)][NDCG]
         if len(ndcg):
-            col.caption(f"NDCG@10 = {ndcg.iloc[0]:.3f}")
+            col.caption(f"{NDCG} = {ndcg.iloc[0]:.3f}")
         for r in range(k):
             d = doc_ids[rows[i, r]]
             mark = "✅" if d in rel.get(choice, ()) else "▫️"
@@ -81,17 +83,19 @@ with tab_a:
     for pair, v in ev["agreement_and_significance"].items():
         # the evaluation tool names the difference columns after the pair; one row per pair needs common names
         w = next(val for key, val in v.items() if key.startswith("wilcoxon"))
-        diff = next(val for key, val in v.items() if key.startswith("NDCG@10 difference"))
-        rel = next(val for key, val in v.items() if key.startswith("NDCG@10 relative change"))
+        diff = next(val for key, val in v.items() if key.startswith(f"{NDCG} difference"))
+        rel = next(val for key, val in v.items() if key.startswith(f"{NDCG} relative change"))
         a, b = (NAMES[m] for m in pair.split(" vs "))
-        rows.append({"pair (A vs B)": f"{a} vs {b}", "NDCG@10 B - A": diff, "relative change of B vs A (%)": rel,
-                     "overlap@10": v["overlap@10"], "Kendall tau (common top-100)": v["kendall_tau_common@100"],
+        overlap = next(key for key in v if key.startswith("overlap@"))
+        tau = next(key for key in v if key.startswith("kendall_tau_common@"))
+        rows.append({"pair (A vs B)": f"{a} vs {b}", f"{NDCG} B - A": diff, "relative change of B vs A (%)": rel,
+                     overlap: v[overlap], f"Kendall tau (common top-{tau.split('@')[1]})": v[tau],
                      "queries with tau": v["queries_with_tau"], "Wilcoxon statistic": w["statistic"],
                      "Wilcoxon p": "< 1e-6" if w["p_value"] < 1e-6 else f"{w['p_value']:.2g}",
                      "significant (p<0.05)": w["p_value"] < 0.05})
     st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
     st.caption("overlap@10: share of the top-10 that both methods return. Kendall tau: order agreement "
-               "on the documents both top-100 lists contain. Wilcoxon: paired signed-rank test on per-query NDCG@10.")
+               "on the documents both top-100 lists contain. Wilcoxon: paired signed-rank test on per-query " + NDCG + ".")
 
 with tab_llm:
     calls = latest_llm_log()
@@ -126,9 +130,9 @@ def save_figures(tag: str) -> list[str]:
     plt.savefig(files[-1], dpi=150)
     plt.close()
     fig, ax = plt.subplots(figsize=(6, 4))
-    ax.boxplot([pq.loc[pq["method"] == m, "NDCG@10"] for m in measures.columns], tick_labels=list(measures.columns))
-    ax.set_ylabel("NDCG@10")
-    ax.set_title(f"Per-query NDCG@10 ({tag})")
+    ax.boxplot([pq.loc[pq["method"] == m, NDCG] for m in measures.columns], tick_labels=list(measures.columns))
+    ax.set_ylabel(NDCG)
+    ax.set_title(f"Per-query {NDCG} ({tag})")
     plt.tight_layout()
     files.append(out / f"{tag}_ndcg_box.png")
     plt.savefig(files[-1], dpi=150)

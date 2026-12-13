@@ -16,7 +16,7 @@ EXAMPLE_RUNS = ("20261213_131551", "20261213_131835")  # scripted run, GUI run w
 def main() -> None:
     files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"],
                            capture_output=True, text=True, encoding="utf-8", check=True).stdout.split("\n")
-    files = [f for f in files if f and Path(f).is_file() and f != f"{NAME}.zip"]
+    files = [f for f in files if f and Path(f).is_file() and f not in (f"{NAME}.zip", "docs/DEMO.md")]  # DEMO.md: the owner's demo notes
     logs = [f"logs/{kind}_{run}.jsonl" for run in EXAMPLE_RUNS for kind in ("run", "llm_calls")]
     if any(f == ".env" for f in files):
         raise SystemExit(".env would be included; check .gitignore")
