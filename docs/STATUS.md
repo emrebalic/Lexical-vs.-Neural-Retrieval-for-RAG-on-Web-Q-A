@@ -46,6 +46,9 @@ Dense encoding was measured separately: 2,941 / 5,757 / 57,598 docs in 65 / 122 
 ## Phase 5 - Report and submission
 
 - [x] Report with all sections in `docs/SPEC.md` and screenshots of the three screens: `docs/report/TP_25011610_report.pdf`
-  (about 5 pages of text, then figures and references; source `docs/report/report.html`)
+  (5 pages of text, measured by printing the text without figures and references; then references and figures;
+  source `docs/report/report.html`). Includes the dataset source URL.
 - [x] `TP_25011610.zip` built with `make_zip.py`: source, report PDF and two example run logs (2.7 MB, 76 files)
+- [x] GUI checked against section 2.7 of the assignment on 2026-12-13: every function of the three screens works;
+  fixed the unreadable highlighted cells and the agreement table on Results & Analysis
 - [ ] The owner emails the zip (not done by the agent)

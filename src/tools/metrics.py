@@ -57,7 +57,7 @@ def wilcoxon(x, y) -> dict:
     """Paired Wilcoxon signed-rank test on per-query scores."""
     x, y = np.asarray(x, float), np.asarray(y, float)
     if np.allclose(x, y):
-        return {"statistic": 0.0, "p_value": 1.0, "mean_diff": 0.0}
+        return {"statistic": 0.0, "p_value": 1.0, "significant_at_0.05": False, "mean_diff": 0.0}
     res = stats.wilcoxon(x, y, zero_method="wilcox")
     return {"statistic": float(res.statistic), "p_value": float(res.pvalue),
-            "mean_diff": float((x - y).mean())}
+            "significant_at_0.05": bool(res.pvalue < 0.05), "mean_diff": float((x - y).mean())}

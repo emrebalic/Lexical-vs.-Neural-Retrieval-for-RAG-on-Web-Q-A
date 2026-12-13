@@ -18,21 +18,21 @@ if loaded is None:
 stage, docs, queries, qrels = loaded
 st.write(f"Showing the **{stage}** tables.")
 
-c = st.columns(5)
-c[0].metric("Documents (answers)", f"{len(docs):,}")
+c = st.columns(4)  # four per row, so the numbers are not cut off in a narrow window
+c[0].metric("Answers", f"{len(docs):,}")
 c[1].metric("Queries", f"{len(queries):,}")
-c[2].metric("Relevance judgments", f"{len(qrels):,}")
-c[3].metric("Mean words / answer", f"{docs['n_words'].mean():.1f}")
-c[4].metric("Mean words / query", f"{queries['n_words'].mean():.1f}")
+c[2].metric("Judgments", f"{len(qrels):,}")
+c[3].metric("Words / answer", f"{docs['n_words'].mean():.1f}")
 
+c = st.columns(4)
+c[0].metric("Words / query", f"{queries['n_words'].mean():.1f}")
 if paths.FEATURES_INFO.exists():
     f = json.loads(paths.FEATURES_INFO.read_text(encoding="utf-8"))
-    c = st.columns(3)
     if "term_counts" in f:
-        c[0].metric("Vocabulary (terms)", f"{f['term_counts']['vocabulary_size']:,}")
-        c[1].metric("Terms per answer (median)", f"{f['term_counts']['terms_per_doc_median']:.0f}")
+        c[1].metric("Vocabulary (terms)", f"{f['term_counts']['vocabulary_size']:,}")
+        c[2].metric("Terms / answer (median)", f"{f['term_counts']['terms_per_doc_median']:.0f}")
     if "dense" in f:
-        c[2].metric("Embedding dimensions", f["dense"]["shape"][1])
+        c[3].metric("Embedding dimensions", f["dense"]["shape"][1])
 
 tab_dist, tab_docs, tab_queries, tab_out = st.tabs(["Distributions", "Answers", "Queries and judgments", "Outliers"])
 

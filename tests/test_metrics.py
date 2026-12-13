@@ -72,3 +72,10 @@ def test_bm25_weight_by_hand():
     assert w[0, 0] == pytest.approx(idf_t0 * 2 * (k1 + 1) / (2 + k1), rel=1e-5)
     assert w[1, 1] == pytest.approx(idf_t1 * 1 * (k1 + 1) / (1 + k1), rel=1e-5)
     assert w[0, 1] == 0
+
+
+def test_save_json_keeps_small_p_values(tmp_path):
+    from src.tools.common import load_json, save_json
+    save_json(tmp_path / "r.json", {"p": 1.234567e-30, "x": 0.12345678, "big": 1229.1907061})
+    r = load_json(tmp_path / "r.json")
+    assert r["p"] == 1.23457e-30 and r["x"] == 0.123457 and r["big"] == 1229.190706

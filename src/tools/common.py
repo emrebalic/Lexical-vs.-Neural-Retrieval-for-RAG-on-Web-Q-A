@@ -10,6 +10,11 @@ from pathlib import Path
 import numpy as np
 
 
+def _round(v: float) -> float:
+    """Six decimals, but six significant digits for small values, so a p-value of 1e-30 is not saved as 0."""
+    return float(f"{v:.6g}") if abs(v) < 1 else round(v, 6)
+
+
 def _plain(obj):
     if isinstance(obj, dict):
         return {str(k): _plain(v) for k, v in obj.items()}
@@ -17,10 +22,8 @@ def _plain(obj):
         return [_plain(v) for v in obj]
     if isinstance(obj, (np.integer,)):
         return int(obj)
-    if isinstance(obj, (np.floating,)):
-        return round(float(obj), 6)
-    if isinstance(obj, float):
-        return round(obj, 6)
+    if isinstance(obj, (np.floating, float)):
+        return _round(float(obj))
     if isinstance(obj, Path):
         return str(obj)
     return obj

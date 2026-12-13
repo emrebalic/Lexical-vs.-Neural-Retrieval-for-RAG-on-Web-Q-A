@@ -115,7 +115,7 @@ def outlier_effect() -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- significance table
-def significance(tag: str = "main") -> pd.DataFrame:
+def significance(tag: str = "outliers_kept") -> pd.DataFrame:
     ev = load_json(WORKSPACE / f"06_evaluation_{tag}.json")
     rows = []
     for pair, v in ev["agreement_and_significance"].items():

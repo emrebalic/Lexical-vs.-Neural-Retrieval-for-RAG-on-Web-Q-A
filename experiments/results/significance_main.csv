@@ -1,4 +1,4 @@
 pair,overlap@10,kendall_tau_common,ndcg10_mean_diff_first_minus_second,wilcoxon_statistic,p_value
-tfidf vs bm25,0.338117,0.241922,-0.066659,9960.5,0.0
-tfidf vs dense,0.166512,0.141009,-0.199961,9705.5,0.0
-bm25 vs dense,0.158642,0.148079,-0.133302,21270.0,0.0
+tfidf vs bm25,0.338117,0.241922,-0.0666587,9960.5,1.74001e-14
+tfidf vs dense,0.166512,0.141009,-0.199961,9705.5,4.72509e-43
+bm25 vs dense,0.158642,0.148079,-0.133302,21270.0,2.79912e-21

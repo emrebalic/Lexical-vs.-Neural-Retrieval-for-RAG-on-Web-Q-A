@@ -39,7 +39,8 @@ tab_m, tab_q, tab_a, tab_llm, tab_x = st.tabs(
 
 with tab_m:
     st.subheader("Quality (mean over queries)")
-    st.dataframe(measures.style.highlight_max(axis=1, color="#c8e6c9").format("{:.4f}"), width="stretch")
+    st.dataframe(measures.style.highlight_max(axis=1, props="background-color: #c8e6c9; color: #000000; font-weight: bold")
+                 .format("{:.4f}"), width="stretch")
     long = measures.reset_index(names="measure").melt(id_vars="measure", var_name="algorithm", value_name="value")
     st.plotly_chart(px.bar(long, x="measure", y="value", color="algorithm", barmode="group"), width="stretch")
     st.subheader("Runtime and memory")
@@ -78,10 +79,15 @@ with tab_q:
 with tab_a:
     rows = []
     for pair, v in ev["agreement_and_significance"].items():
+        # the evaluation tool names the difference columns after the pair; one row per pair needs common names
         w = next(val for key, val in v.items() if key.startswith("wilcoxon"))
-        rows.append({"pair": pair.replace("tfidf", "TF-IDF").replace("bm25", "BM25").replace("dense", "Dense"),
-                     **{key: val for key, val in v.items() if not key.startswith("wilcoxon")},
-                     "NDCG@10 mean diff": w["mean_diff"], "Wilcoxon p": w["p_value"],
+        diff = next(val for key, val in v.items() if key.startswith("NDCG@10 difference"))
+        rel = next(val for key, val in v.items() if key.startswith("NDCG@10 relative change"))
+        a, b = (NAMES[m] for m in pair.split(" vs "))
+        rows.append({"pair (A vs B)": f"{a} vs {b}", "NDCG@10 B - A": diff, "relative change of B vs A (%)": rel,
+                     "overlap@10": v["overlap@10"], "Kendall tau (common top-100)": v["kendall_tau_common@100"],
+                     "queries with tau": v["queries_with_tau"], "Wilcoxon statistic": w["statistic"],
+                     "Wilcoxon p": "< 1e-6" if w["p_value"] < 1e-6 else f"{w['p_value']:.2g}",
                      "significant (p<0.05)": w["p_value"] < 0.05})
     st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
     st.caption("overlap@10: share of the top-10 that both methods return. Kendall tau: order agreement "
