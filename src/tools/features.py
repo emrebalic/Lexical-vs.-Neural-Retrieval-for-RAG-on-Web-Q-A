@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pickle
 import time
 
@@ -49,7 +50,7 @@ def encode_with_info(texts: list[str], cache_name: str | None = None) -> tuple[n
         cache = paths.CACHE / f"{cache_name}_{h}.npy"
         if cache.exists():
             info = json.loads(cache.with_suffix(".json").read_text()) if cache.with_suffix(".json").exists() else {}
-            return np.load(cache), {"from_cache": True, **info}
+            return np.load(cache), {"from_cache": True, "cache_file": str(cache), **info}
     t0 = time.perf_counter()
     emb = get_encoder().encode(texts, batch_size=params.EMBED_BATCH, normalize_embeddings=True,
                                convert_to_numpy=True, show_progress_bar=len(texts) > 1000)
@@ -59,7 +60,20 @@ def encode_with_info(texts: list[str], cache_name: str | None = None) -> tuple[n
         cache.parent.mkdir(parents=True, exist_ok=True)
         np.save(cache, emb)
         cache.with_suffix(".json").write_text(json.dumps(info))
-    return emb, {"from_cache": False, **info}
+    return emb, {"from_cache": False, "cache_file": str(cache) if cache else None, **info}
+
+
+def _store_embeddings(emb: np.ndarray, cache_file: str | None) -> None:
+    """Write the embeddings to the workspace as a hard link to the cache file (no second copy on
+    disk; the C: drive is nearly full), or as a normal file if linking is not possible."""
+    paths.EMBEDDINGS.unlink(missing_ok=True)
+    if cache_file:
+        try:
+            os.link(cache_file, paths.EMBEDDINGS)
+            return
+        except OSError:
+            pass
+    np.save(paths.EMBEDDINGS, emb)
 
 
 def make_vectorizer() -> CountVectorizer:
@@ -103,7 +117,7 @@ def extract_features(methods: list[str] | None = None) -> dict:
     if "dense" in methods:
         with measure() as m:
             emb, info = encode_with_info(texts, cache_name="docs")
-            np.save(paths.EMBEDDINGS, emb)
+            _store_embeddings(emb, info.pop("cache_file"))
         report["dense"] = {"type": f"dense embeddings ({params.EMBED_MODEL})",
                            "shape": list(emb.shape), "seconds": m["seconds"], **info}
         report["outputs"].append(str(paths.EMBEDDINGS))

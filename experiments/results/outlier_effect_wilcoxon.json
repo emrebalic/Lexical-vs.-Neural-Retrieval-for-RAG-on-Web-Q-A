@@ -1,0 +1,21 @@
+{
+  "test": "Wilcoxon on per-query NDCG@10, removed vs kept, queries evaluated in both",
+  "TF-IDF": {
+    "queries": 644,
+    "statistic": 247.0,
+    "p_value": 2e-05,
+    "mean_diff": 0.003822
+  },
+  "BM25": {
+    "queries": 644,
+    "statistic": 600.0,
+    "p_value": 0.417617,
+    "mean_diff": -0.000737
+  },
+  "Dense": {
+    "queries": 644,
+    "statistic": 123.0,
+    "p_value": 0.004888,
+    "mean_diff": 0.002687
+  }
+}
