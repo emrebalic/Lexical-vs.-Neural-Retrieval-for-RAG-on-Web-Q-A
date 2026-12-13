@@ -44,3 +44,20 @@ The CPU build of PyTorch is used: the dense embeddings are computed once and cac
 
 FiQA-2018 from the BEIR benchmark – https://github.com/beir-cellar/beir
 (Hugging Face: `BeIR/fiqa`). ~57.6K answers, 648 test queries, human relevance judgments.
+
+## Run
+
+```powershell
+.venv\Scripts\python -m streamlit run app/streamlit_app.py      # GUI at http://localhost:8501
+.venv\Scripts\python -m src.agents.cli "<task>"                 # main agent in the terminal
+.venv\Scripts\python -m experiments.run_pipeline                # the six steps with the tools only
+.venv\Scripts\python -m experiments.performance quick           # k, BM25 grid, outliers, significance, LLM usage
+.venv\Scripts\python -m experiments.performance scaling         # 10 / 50 / 100% of the corpus
+.venv\Scripts\python -m experiments.figures                     # charts and experiments/results/summary.md
+```
+
+## Report and submission
+
+- `docs/report/report.html` is the report source; `docs/report/TP_25011610_report.pdf` is printed from it with Chrome
+  (`chrome --headless=new --no-pdf-header-footer --print-to-pdf=docs\report\TP_25011610_report.pdf docs\report\report.html`).
+- `.venv\Scripts\python make_zip.py` builds `TP_25011610.zip`: the source, the report PDF and the logs of two complete runs.

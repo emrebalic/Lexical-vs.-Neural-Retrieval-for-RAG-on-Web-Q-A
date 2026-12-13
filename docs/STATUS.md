@@ -45,5 +45,7 @@ Dense encoding was measured separately: 2,941 / 5,757 / 57,598 docs in 65 / 122 
 
 ## Phase 5 - Report and submission
 
-- [ ] Report (2 to 5 pages) with all sections in `docs/SPEC.md`, and screenshots of the three screens
-- [ ] `TP_25011610.zip` built with the source and the report
+- [x] Report with all sections in `docs/SPEC.md` and screenshots of the three screens: `docs/report/TP_25011610_report.pdf`
+  (about 5 pages of text, then figures and references; source `docs/report/report.html`)
+- [x] `TP_25011610.zip` built with `make_zip.py`: source, report PDF and two example run logs (2.7 MB, 76 files)
+- [ ] The owner emails the zip (not done by the agent)

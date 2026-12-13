@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lexical vs. Neural Retrieval for RAG on Web Q&amp;A - Emre Balic 25011610</title>
+<style>
+  @page { size: A4; margin: 16mm 17mm 16mm 17mm; }
+  body { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 9.6pt; line-height: 1.38; color: #111; }
+  h1 { font-size: 16pt; margin: 0 0 2pt 0; }
+  h2 { font-size: 11.5pt; margin: 11pt 0 3pt 0; border-bottom: 1px solid #bbb; padding-bottom: 1pt; }
+  h3 { font-size: 10pt; margin: 7pt 0 2pt 0; }
+  p { margin: 3pt 0 4pt 0; text-align: justify; }
+  ul, ol { margin: 2pt 0 4pt 0; padding-left: 16pt; }
+  li { margin: 1pt 0; }
+  .meta { color: #444; font-size: 9pt; margin-bottom: 6pt; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 6pt 0; font-size: 8.6pt; }
+  th, td { border: 1px solid #bbb; padding: 1.5pt 5pt; text-align: left; vertical-align: top; }
+  th { background: #eef1f5; }
+  td.n, th.n { text-align: right; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 7.3pt; line-height: 1.25; background: #f6f7f9;
+        border: 1px solid #ddd; padding: 4pt 6pt; white-space: pre-wrap; margin: 3pt 0 6pt 0; }
+  code { font-family: Consolas, monospace; font-size: 8.6pt; }
+  figure { margin: 6pt 0 8pt 0; text-align: center; break-inside: avoid; }
+  figure img { max-width: 100%; border: 1px solid #ddd; }
+  figcaption { font-size: 8.5pt; color: #333; margin-top: 2pt; }
+  .two { display: flex; gap: 8pt; } .two figure { flex: 1; }
+  .best { font-weight: bold; }
+  .small { font-size: 8.5pt; }
+  .page-break { break-before: page; }
+  .refs li { font-size: 8.6pt; }
+</style>
+</head>
+<body>
+
+<h1>Lexical vs. Neural Retrieval for RAG on Web Q&amp;A</h1>
+<div class="meta">BLM3120 Information Retrieval - Term Project, 2026-2027 &nbsp;|&nbsp; Emre Bali&ccedil;, 25011610 (individual) &nbsp;|&nbsp;
+Source code: <code>github.com/emrebalic/Lexical-vs.-Neural-Retrieval-for-RAG-on-Web-Q-A</code></div>
+
+<h2>1. Motivation and environment</h2>
+<p>Retrieval-augmented generation (RAG) systems answer a question with an LLM that reads the passages a retriever
+returns, so the answer can only be as good as the retrieved passages. This project asks a practical question for that
+retrieval step: on real web Q&amp;A, how much does a neural (dense) retriever gain over the classical lexical models, and at
+what cost? It compares <b>TF-IDF</b> (baseline), <b>BM25</b> (alternative) and <b>dense retrieval with all-MiniLM-L6-v2</b>
+(advanced) on FiQA-2018, using a multi-agent workflow in which an LLM orchestrates six task agents and a Streamlit GUI.</p>
+<table>
+<tr><th>Item</th><th>Version / value</th></tr>
+<tr><td>Language</td><td>Python 3.12.2 (virtual environment, CPU only)</td></tr>
+<tr><td>Agent framework</td><td>smolagents 1.26.0 (<code>ToolCallingAgent</code>, <code>Tool</code>, <code>OpenAIServerModel</code>)</td></tr>
+<tr><td>LLM</td><td>Claude Haiku 4.5 (<code>anthropic/claude-haiku-4.5</code>) through the each::labs OpenAI-compatible router, temperature 0</td></tr>
+<tr><td>Retrieval / ML</td><td>scikit-learn 1.10.0, SciPy 1.18.1, NumPy 2.5.5, pandas 3.1.2, sentence-transformers 6.3.0, PyTorch 2.15.0+cpu</td></tr>
+<tr><td>GUI</td><td>Streamlit 1.68.0, Plotly, matplotlib</td></tr>
+<tr><td>Machine</td><td>Windows 11 Pro (build 22621), Intel Core i5-11400H (6 cores / 12 threads), 8 GB RAM, no GPU</td></tr>
+</table>
+
+<h2>2. Dataset</h2>
+<p><b>FiQA-2018</b> (financial opinion question answering, Maia et al. 2018), in its BEIR version (Thakur et al. 2021):
+57,638 answers taken from StackExchange and Reddit posts, 6,648 questions split into train / dev / test (5,500 / 500 / 648),
+and binary relevance judgments. The task is to rank the answers for each question. Agent 1 normalises the text (HTML
+entities, Unicode NFKC, whitespace); Agent 2 removes 38 empty answers, merges 2 exact duplicates (remapping their
+judgments) and removes 2 unjudged questions. The final corpus has <b>57,598 answers</b> (mean 133 words, median 43 distinct
+terms, vocabulary 79,987 terms after English stop-word removal). The <b>648 test questions</b> (1,706 judgments, 2.63 relevant
+answers per question) are the hold-out set used for every reported score; the 500 dev questions are used only to tune
+BM25. The train split is not needed because no model is trained.</p>
+
+<h2>3. Design</h2>
+<p>The system follows the assignment's architecture: the user talks only to the <b>main agent</b>; the main agent sees each of
+the six <b>task agents</b> as a tool (<code>StartTaskAgent</code>) plus an <code>ask_user</code> tool. Every agent is a smolagents
+<code>ToolCallingAgent</code> that decides each step by calling the LLM with its role and rules, the tools it may use, its task
+and the steps so far. Task agents work only through Python tools that read and write files in a shared
+<code>workspace/</code> folder; tools return reports with paths, counts and statistics, so <b>no dataset content is sent to the
+LLM</b>, and every number in a report is copied from a tool result. Figure 1 shows the components and the order of messages; the following rules are enforced in code, not only in the prompts.</p>
+
+
+<ul>
+<li><code>StartTaskAgent</code> refuses to start any task agent before the plan is approved, and refuses a second agent while one is running.</li>
+<li><code>apply_outlier_decision(remove=True)</code> refuses to remove anything unless the user approved removal through <code>ask_user</code>;
+approval is parsed from the user's words (<code>is_approval</code>).</li>
+<li>Each task agent returns <code>{agent, status, report, tool_results}</code>; the main agent receives the tools' own JSON numbers next to the
+LLM-written report, and the evaluation tool computes every difference and relative change, so no agent needs to do arithmetic.</li>
+<li><code>LoggedModel</code> (a subclass of <code>OpenAIServerModel</code>) logs every LLM call: agent, messages sent, answer, tokens, seconds.</li>
+<li>All tunable parameters are in <code>src/params.py</code> (k, BM25 k1/b, outlier thresholds, corpus fraction, <code>DISABLED_AGENTS</code>), so a
+parameter can be changed or an agent switched off live in a few seconds.</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 790 330" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial" font-size="11">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker></defs>
+  <g fill="#eef3fb" stroke="#4C72B0">
+    <rect x="10" y="15" width="120" height="44" rx="6"/>
+    <rect x="10" y="105" width="120" height="70" rx="6"/>
+    <rect x="290" y="15" width="230" height="62" rx="6" fill="#fdf1e6" stroke="#DD8452"/>
+    <rect x="620" y="15" width="160" height="62" rx="6" fill="#f3f3f3" stroke="#777"/>
+    <rect x="10" y="255" width="120" height="58" rx="6" fill="#f3f3f3" stroke="#777"/>
+    <rect x="150" y="268" width="630" height="45" rx="6" fill="#eaf5ec" stroke="#55A868"/>
+  </g>
+  <text x="70" y="35" text-anchor="middle" font-weight="bold">User</text>
+  <text x="70" y="50" text-anchor="middle" font-size="9.5">natural language</text>
+  <text x="70" y="125" text-anchor="middle" font-weight="bold">Streamlit GUI</text>
+  <text x="70" y="141" text-anchor="middle" font-size="9.5">1 Dataset Manager</text>
+  <text x="70" y="154" text-anchor="middle" font-size="9.5">2 Workflow Runner</text>
+  <text x="70" y="167" text-anchor="middle" font-size="9.5">3 Results &amp; Analysis</text>
+  <text x="405" y="35" text-anchor="middle" font-weight="bold">Main agent (orchestrator)</text>
+  <text x="405" y="51" text-anchor="middle" font-size="9.5">tools: 6 x StartTaskAgent + ask_user</text>
+  <text x="405" y="65" text-anchor="middle" font-size="9.5">enforces: plan approval, one agent at a time</text>
+  <text x="700" y="35" text-anchor="middle" font-weight="bold">LLM</text>
+  <text x="700" y="51" text-anchor="middle" font-size="9.5">Claude Haiku 4.5</text>
+  <text x="700" y="65" text-anchor="middle" font-size="9.5">(each::labs router)</text>
+  <text x="70" y="275" text-anchor="middle" font-weight="bold">logs/</text>
+  <text x="70" y="290" text-anchor="middle" font-size="9.5">run_*.jsonl (messages)</text>
+  <text x="70" y="303" text-anchor="middle" font-size="9.5">llm_calls_*.jsonl</text>
+  <text x="465" y="287" text-anchor="middle" font-weight="bold">Shared workspace/ : parquet tables, sparse matrices (npz), embeddings (npy), runs, JSON reports</text>
+  <text x="465" y="303" text-anchor="middle" font-size="9.5">tools read and write files here; only paths, counts and statistics go back to the agents and the LLM</text>
+  <g font-size="9.5" text-anchor="middle">
+    <g fill="#fff" stroke="#4C72B0">
+      <rect x="150" y="160" width="98" height="52" rx="5"/><rect x="255" y="160" width="98" height="52" rx="5"/>
+      <rect x="360" y="160" width="98" height="52" rx="5"/><rect x="465" y="160" width="98" height="52" rx="5"/>
+      <rect x="570" y="160" width="98" height="52" rx="5"/><rect x="675" y="160" width="105" height="52" rx="5"/>
+    </g>
+    <text x="199" y="178" font-weight="bold">1 Transformation</text><text x="199" y="192">download_fiqa</text><text x="199" y="204">transform_raw_data</text>
+    <text x="304" y="178" font-weight="bold">2 Filtering</text><text x="304" y="192">filter_records</text>
+    <text x="409" y="178" font-weight="bold">3 Features</text><text x="409" y="192">extract_features</text>
+    <text x="514" y="178" font-weight="bold">4 Outliers</text><text x="514" y="192">detect_outliers</text><text x="514" y="204">apply_outlier_decision</text>
+    <text x="619" y="178" font-weight="bold">5 Execution</text><text x="619" y="192">run_ranking_algorithms</text>
+    <text x="727" y="178" font-weight="bold">6 Evaluation</text><text x="727" y="192">evaluate_rankings</text>
+  </g>
+  <g stroke="#333" fill="none" stroke-width="1.2">
+    <line x1="70" y1="59" x2="70" y2="103" marker-start="url(#a)" marker-end="url(#a)"/>
+    <path d="M130,125 L290,60" marker-end="url(#a)"/>
+    <path d="M290,72 L130,150" marker-end="url(#a)"/>
+    <line x1="520" y1="38" x2="618" y2="38" marker-end="url(#a)"/>
+    <line x1="618" y1="58" x2="520" y2="58" marker-end="url(#a)"/>
+    <line x1="380" y1="77" x2="380" y2="158" marker-end="url(#a)"/>
+    <line x1="430" y1="158" x2="430" y2="77" marker-end="url(#a)"/>
+    <path d="M700,77 L700,120 L465,120 L465,158" stroke-dasharray="4 3" marker-end="url(#a)"/>
+    <line x1="465" y1="212" x2="465" y2="266" marker-start="url(#a)" marker-end="url(#a)"/>
+    <path d="M290,48 L200,48 L200,240 L70,240 L70,253" stroke="#888" stroke-dasharray="2 3" marker-end="url(#a)"/>
+  </g>
+  <g font-size="9.5" fill="#B03030">
+    <text x="150" y="88">(1) task  (3) answers</text>
+    <text x="165" y="138">(2) plan, questions</text><text x="165" y="150">(9) summary</text>
+    <text x="528" y="32">prompt + history</text><text x="528" y="72">tool call / final</text>
+    <text x="300" y="118">(4) start(instr.)</text>
+    <text x="436" y="102">(7) report</text>
+    <text x="560" y="114">(5) task agent asks LLM</text>
+    <text x="472" y="242">(6) tools read / write files</text>
+    <text x="205" y="234" fill="#666">every message and LLM call logged</text>
+  </g>
+</svg>
+<figcaption>Figure 1. Components and message order. (1) The user enters the task; (2) the main agent asks the LLM for a plan and
+asks the user to approve it; (3) the user answers; (4) the main agent starts one task agent with an instruction; (5) the
+task agent asks the LLM which tool to call; (6) the tool works on the workspace files and returns a report; (7) the task
+agent reports back; steps 4-7 repeat for each of the six agents, with a second user approval (outlier removal) after agent 4;
+(9) the main agent gives the final summary.</figcaption>
+</figure>
+
+<h3>Task agents</h3>
+<table class="small">
+<tr><th>#</th><th>Agent / tools</th><th>Input</th><th>Output files</th><th>Report (numbers from the tool)</th></tr>
+<tr><td>1</td><td>Transformation: <code>download_fiqa</code>, <code>transform_raw_data</code></td><td>BEIR zip (JSONL, TSV)</td><td><code>01_docs/queries/qrels.parquet</code></td><td>records and features before / after, normalised fields</td></tr>
+<tr><td>2</td><td>Filtering: <code>filter_records</code></td><td>01_*</td><td><code>02_*.parquet</code></td><td>removed empty / duplicates / unjudged; sizes of test (hold-out), dev, train</td></tr>
+<tr><td>3</td><td>Feature extraction: <code>extract_features</code></td><td>02_docs</td><td>term counts, TF-IDF (npz), vectoriser, embeddings (npy)</td><td>vocabulary, non-zeros, embedding shape, encoding time, cache use</td></tr>
+<tr><td>4</td><td>Outlier detection: <code>detect_outliers</code>, <code>apply_outlier_decision</code></td><td>02_*, counts, embeddings</td><td>candidates, document mask, remapped qrels</td><td>IQR bounds, short / long / near-duplicate counts, judged documents affected</td></tr>
+<tr><td>5</td><td>Execution: <code>run_ranking_algorithms</code></td><td>02/03/04 files, parameters, run tag</td><td><code>05_runs/&lt;tag&gt;_&lt;method&gt;.npz</code></td><td>parameters, index and search seconds, peak memory per algorithm</td></tr>
+<tr><td>6</td><td>Evaluation: <code>evaluate_rankings</code></td><td>runs, qrels</td><td><code>06_evaluation_&lt;tag&gt;.json</code>, per-query table</td><td>P@1/5/10, MAP@100, NDCG@10, Recall@100, overlap, Kendall tau, Wilcoxon</td></tr>
+</table>
+
+<h3>Prompts</h3>
+<p>Each task agent's prompt is its one-line role, its task, and the common rules in Listing 1 (smolagents adds the tool
+descriptions). The six role lines are: <i>"You are the Data Transformation agent. Make sure the raw dataset is present
+(download it if needed), then convert it into clean tables."</i>; <i>"You are the Data Filtering agent. Filter the transformed
+tables."</i>; <i>"You are the Feature Extraction agent. Build the representations for the requested ranking methods."</i>;
+<i>"You are the Outlier Detection agent. If the instruction asks you to detect, call detect_outliers only. If it gives the
+user's decision, call apply_outlier_decision ..."</i>; <i>"You are the Algorithm Execution agent. Run the three ranking algorithms
+with the parameters in the instruction."</i>; <i>"You are the Evaluation agent. Evaluate the run named in the instruction."</i>
+The main agent's prompt is Listing 2.</p>
+<pre>Rules:
+- You do exactly one task of the workflow, the one described above. You never start other agents.
+- You work only through your tools. You never see the dataset; the tools read and write files
+  in the shared workspace and return reports with counts and statistics.
+- Choose the tool parameters from the instruction of the main agent; otherwise use the defaults.
+- Every number in your report must be copied from a tool result. Never compute, estimate or
+  invent a number yourself: no sums, differences, ratios or percentages that the tool did not return.
+- If a tool returns an error, you may retry once with corrected parameters; otherwise report the failure.
+- Finish by calling final_answer with a short report in this format:
+  status: success | failed
+  summary: one or two sentences on what you did
+  numbers: the key figures from the tool results (name: value)
+  outputs: the files written</pre>
+<div class="small" style="text-align:center;margin-top:-3pt">Listing 1. Common rules of every task agent (<code>src/agents/task_agents.py</code>).</div>
+<pre>You are the main agent (orchestrator) of a multi-agent data science workflow that compares three ranking algorithms on the
+FiQA-2018 web Q&amp;A dataset (BEIR): TF-IDF (baseline), BM25 (alternative) and dense retrieval with all-MiniLM-L6-v2 (advanced).
+The user talks only to you. Your tools are the task agents and ask_user.
+The workflow has six tasks, in this order: {agent_list}
+Rules:
+1. Before starting any task agent, present your plan as a numbered list (tasks, algorithms and main parameters) and ask for
+   approval with ask_user(kind="plan_approval"). If the user does not approve, adjust the plan to their answer and ask again.
+2. Start ONE task agent per step and wait for its report before you start the next one.
+3. Give each task agent a precise instruction with every parameter it needs, taken from the user's request or from the defaults.
+4. Check each report: it must have status success and tool_results with numbers. If it failed, start the same agent again at
+   most {retries} time(s) with a corrected instruction; if it fails again, stop and explain the problem to the user.
+5. Outlier removal changes the data permanently. After the outlier detection report, ask the user with
+   ask_user(kind="outlier_removal"), quoting the numbers of outliers from the report. Then start outlier_detection_agent again
+   with the instruction to apply the decision (remove=True only if the user approved, otherwise remove=False).
+6. Never invent numbers. Every number you give must come from a task agent's tool_results; do not compute differences,
+   ratios or percentages yourself (the evaluation results contain them).
+7. Follow-up requests: start only the agents that are needed. A change of a ranking parameter needs execution_agent then
+   evaluation_agent; a new outlier decision needs outlier_detection_agent, execution_agent and evaluation_agent. Ask for plan
+   approval again with a short plan before you start.
+8. Pass the same run tag to execution_agent and evaluation_agent (default "main").
+9. Finish with final_answer: a short summary for the user that compares the three algorithms (NDCG@10, MAP@100, Recall@100,
+   runtime), names the best one and states the outlier decision.
+10. If a tool keeps returning an error or a refusal, stop after two attempts and tell the user exactly which step failed and
+    the error message. Never replace results with general advice.
+Defaults: top_k=100, BM25 k1=0.9, b=0.4, corpus_fraction=1.0, query split="test", outlier IQR factor=1.5,
+near-duplicate threshold=0.98.</pre>
+<div class="small" style="text-align:center;margin-top:-3pt">Listing 2. Main agent prompt (<code>src/agents/main_agent.py</code>); values in braces are filled from <code>src/params.py</code>.</div>
+
+<h3>Example agent-LLM exchange (log <code>llm_calls_20261213_131551.jsonl</code>, filtering agent)</h3>
+<pre>Call 7 (1.31 s, 1,967 input / 21 output tokens). Sent: system prompt (role + rules + tools filter_records, final_answer) and
+  user: "New task: Remove invalid, duplicate, and irrelevant records from the FiQA-2018 dataset. Set aside the test queries
+  (split="test") as the hold-out set. Report the sizes of the training, test, and development sets after filtering."
+Answer: tool call filter_records({})
+Tool result (not from the LLM): {"docs": {"before": 57638, "empty_removed": 38, "duplicates_merged": 2, "after": 57598},
+  "queries": {"before": 6648, "unjudged_removed": 2, "train_split_not_used": 5498, "after": 1148, "test_holdout": 648,
+  "dev_tuning": 500}, "qrels": {"before": 17110, "after": 2941, "relevant_per_test_query": 2.63}, "outputs": [...02_*.parquet]}
+Call 8 (2.73 s, 2,297 / 293 tokens). Sent: the same messages plus the tool call and its observation.
+Answer: final_answer("status: success\nsummary: Successfully filtered the FiQA-2018 dataset ...\nnumbers:\n
+  - Documents before filtering: 57638\n  - Documents after filtering: 57598\n  - Empty documents removed: 38 ...")</pre>
+
+<h3>Example user interaction (GUI run <code>run_20261213_131835.jsonl</code>)</h3>
+<table class="small">
+<tr><th>Who</th><th>Message (shortened)</th></tr>
+<tr><td>User</td><td>Rank the FiQA-2018 answers for the test questions with TF-IDF, BM25 (k1=0.9, b=0.4) and dense retrieval (all-MiniLM-L6-v2), top 100 results per query. Detect length outliers and near-duplicate answers, and compare the three algorithms.</td></tr>
+<tr><td>Main agent</td><td>I will execute the following plan ... 1. Transformation ... 6. Evaluation; Algorithms &amp; parameters ...; outliers: detect first, then ask you. Does this plan look good? Should I proceed?</td></tr>
+<tr><td>User</td><td>Yes, approved. <i>(the six agents start one by one; after agent 4:)</i></td></tr>
+<tr><td>Main agent</td><td>The outlier detection found 643 documents (1.12% of corpus): 204 short (&lt; 11.54 words), 358 long (&gt; 743.60 words), 81 near-duplicates (cosine &ge; 0.98). Note: 27 of these are judged test documents ... Should I remove these 643 outliers ...?</td></tr>
+<tr><td>User</td><td>No, do not do it. <i>(Agent 4 applies "keep"; agents 5 and 6 run; final table of the three algorithms, 139 s after the start.)</i></td></tr>
+<tr><td>User</td><td>Set BM25 k1 to 1.2 and b to 0.75 and run only the last two agents again, with run tag bm25_k1_1.2.</td></tr>
+<tr><td>Main agent</td><td>Short plan (Execution, Evaluation with tag bm25_k1_1.2), asks again, user approves; only agents 5 and 6 run. Result: BM25 NDCG@10 0.2266 vs 0.2348 with the defaults.</td></tr>
+</table>
+
+<h2>4. Algorithms</h2>
+<table class="small">
+<tr><th></th><th>TF-IDF (baseline)</th><th>BM25 (alternative)</th><th>Dense MiniLM (advanced)</th></tr>
+<tr><td>Model</td><td>Vector space; sublinear tf (1+log tf) &times; smoothed idf, L2-normalised; cosine similarity</td>
+<td>Probabilistic; idf = log(1 + (N-df+0.5)/(df+0.5)); tf saturation <i>k1</i>, length normalisation <i>b</i>; own sparse implementation</td>
+<td>Bi-encoder <code>all-MiniLM-L6-v2</code> (6 layers, 384 dimensions); cosine of normalised embeddings, exact search</td></tr>
+<tr><td>Assumptions</td><td>Bag of words, independent terms; relevance needs shared words</td><td>Same, plus repeated terms have diminishing value and long answers should be normalised</td>
+<td>A model pre-trained on general sentence pairs places a question near its answers; text beyond 256 word pieces is cut off</td></tr>
+<tr><td>Parameters</td><td>English stop words, token pattern</td><td>k1 = 0.9, b = 0.4 (grid on dev)</td><td>batch 64, max length 256, CPU</td></tr>
+<tr><td>Index cost</td><td>O(total terms); sparse matrix, 2.77 M non-zeros</td><td>Same as TF-IDF</td><td>O(N) transformer passes: 1,229 s for 57,598 answers on CPU (once, cached); 88 MB</td></tr>
+<tr><td>Query cost</td><td>Sparse product: O(postings of the query terms)</td><td>Same</td><td>One encoder pass per query + O(N &middot; 384) dot products</td></tr>
+</table>
+<p>All three return the top 100 answers per question. Evaluation uses P@1/5/10, MAP@100, NDCG@10 (linear gain, as in BEIR) and
+Recall@100; ranking agreement uses the overlap of the top-10 lists and Kendall tau over the answers common to both top-100
+lists; significance uses the paired Wilcoxon signed-rank test on per-question NDCG@10. The metrics have unit tests with
+hand-computed values (<code>tests/</code>).</p>
+
+<h2>5. Use case: the three screens</h2>
+<p>The <b>Dataset Manager</b> (Figure 2) shows record counts, feature summaries (vocabulary, terms per answer, embedding
+size), length distributions, and tabs to filter and browse answers, questions with their judgments, and the detected
+outliers. The <b>Workflow Runner &amp; Agent Monitor</b> (Figure 3) takes the task in natural language, shows the main agent's
+questions with Yes / No buttons or a free answer, a live status per task agent (pending, running, done, with its LLM calls),
+every start message and report between the main agent and the task agents, and the LLM-call log; after a run it accepts
+follow-up requests. <b>Results &amp; Analysis</b> (Figure 4) selects a run tag and shows the measures side by side, runtime and memory,
+the top-5 answers of each method for any question, agreement and significance tables, LLM usage, and exports CSV and PNG files.</p>
+
+<h2>6. Results</h2>
+<p>Table 1 gives the main comparison on the full corpus with the outliers kept (the user's decision in the GUI run).
+Dense retrieval is best on every measure; BM25 beats TF-IDF. All three pairwise differences in per-question NDCG@10 are
+significant (Wilcoxon, p &lt; 10<sup>-6</sup>). Our BM25 (0.2348) and dense (0.3681) NDCG@10 match the published values for
+FiQA (0.236 for BM25 in BEIR; about 0.37 for this model on the MTEB leaderboard), which validates the pipeline.</p>
+<table>
+<tr><th>Algorithm</th><th class="n">P@1</th><th class="n">P@10</th><th class="n">MAP@100</th><th class="n">NDCG@10</th><th class="n">Recall@100</th><th class="n">Index s</th><th class="n">Search s (648 q.)</th><th class="n">Peak MB</th></tr>
+<tr><td>TF-IDF</td><td class="n">0.1481</td><td class="n">0.0505</td><td class="n">0.1352</td><td class="n">0.1682</td><td class="n">0.4761</td><td class="n">0.09</td><td class="n">0.34</td><td class="n">113</td></tr>
+<tr><td>BM25</td><td class="n">0.2052</td><td class="n">0.0645</td><td class="n">0.1893</td><td class="n">0.2348</td><td class="n">0.5135</td><td class="n">0.07</td><td class="n">0.51</td><td class="n">113</td></tr>
+<tr class="best"><td>Dense</td><td class="n">0.3457</td><td class="n">0.1045</td><td class="n">0.3089</td><td class="n">0.3681</td><td class="n">0.7062</td><td class="n">0.21*</td><td class="n">2.75</td><td class="n">169</td></tr>
+</table>
+<div class="small">Table 1. 648 test questions, 57,598 answers. *Loading the cached embeddings; encoding them took 1,229 s once.
+Search includes encoding the 648 questions.</div>
+
+<table class="small">
+<tr><th>Pair</th><th class="n">NDCG@10 difference</th><th class="n">Overlap@10</th><th class="n">Kendall tau (common top-100)</th><th class="n">Wilcoxon p</th></tr>
+<tr><td>BM25 - TF-IDF</td><td class="n">+0.0667</td><td class="n">0.338</td><td class="n">0.242</td><td class="n">&lt; 10<sup>-6</sup></td></tr>
+<tr><td>Dense - TF-IDF</td><td class="n">+0.2000</td><td class="n">0.167</td><td class="n">0.141</td><td class="n">&lt; 10<sup>-6</sup></td></tr>
+<tr><td>Dense - BM25</td><td class="n">+0.1333</td><td class="n">0.159</td><td class="n">0.148</td><td class="n">&lt; 10<sup>-6</sup></td></tr>
+</table>
+
+<p><b>Effect of k</b> (Figure 5). Dense leads at every cut-off: P@1 0.346 vs 0.205 (BM25) and 0.148 (TF-IDF); Recall@100 0.706
+vs 0.514 and 0.476. NDCG@k first dips at k = 3 and then rises with k, because more of the 2.6 relevant answers per question
+enter the list. <b>BM25 parameters</b> (Figure 6): a 5 &times; 5 grid on the 500 dev questions gives the best NDCG@10 0.2432
+at k1 = 0.9, b = 0.4, the values we had chosen from the literature, so the tuned run equals the default run on test.
+The surface is flat (0.208 to 0.243); large b hurts most, because FiQA answers vary greatly in length and full length
+normalisation over-penalises long, informative answers. The user's follow-up k1 = 1.2, b = 0.75 (the classical defaults)
+gave 0.2266 on test, which agrees with the dev grid (0.2334).</p>
+<p><b>Outlier removal</b> (Figure 7). IQR on log length flags 204 very short (&lt; 11.5 words) and 358 very long (&gt; 744 words)
+answers, and cosine &ge; 0.98 between embeddings flags 81 near-duplicates: 643 answers (1.1%). Removing them changes
+NDCG@10 by +0.0038 for TF-IDF (p = 2&middot;10<sup>-5</sup>), +0.0027 for dense (p = 0.005) and -0.0007 for BM25 (p = 0.42), but
+deletes 27 judged answers and leaves 4 test questions without any relevant answer. The gain is real for TF-IDF, which
+favours short answers that repeat query words, but small; keeping the corpus intact is the safer default.</p>
+<p><b>Scaling</b> (Figures 8 and 9). On 10 / 50 / 100% of the corpus (5,757 / 28,802 / 57,598 answers, all judged answers kept)
+time and memory of every method grow linearly. TF-IDF and BM25 index and search the full corpus in 0.36-0.37 s with 113 MB;
+dense needs 169 MB and about 2 s, almost all of it spent encoding the 648 questions, so its search time hardly depends on
+the corpus size at this scale. The real cost of dense retrieval is encoding the corpus: about 46 answers per second on this
+CPU, 20.5 minutes for FiQA, against 0.07 s to build the BM25 index. Among the workflow steps, near-duplicate detection grows
+fastest (0.16 / 1.86 / 5.98 s), as expected from its quadratic pairwise comparison. Scores fall as the corpus grows
+(dense NDCG@10 0.570 / 0.430 / 0.368) because a larger corpus contains more distracting answers; the ranking of the three
+methods is the same at every size.</p>
+<p><b>Agents and LLM</b> (Figure 10). A complete run needed 25 LLM calls: 10 by the main agent and 2-4 per task agent. It
+took 100 s, of which 24 s were the main agent's own LLM calls and 45 s the task agents' LLM calls; the tools themselves need about 21 s (Figure 9).
+The main agent sent 66 k input tokens, because each call carries the growing history of reports. The GUI run
+with a follow-up needed 33 calls in 200 s. The workflow overhead is therefore about one to two minutes per run,
+small next to a single dense encoding of the corpus.</p>
+
+<h2>7. Discussion</h2>
+<p>FiQA is a hard case for lexical retrieval: questions are short and informal ("Where should I park my rainy-day /
+emergency fund?") while good answers use different words (savings account, money market, liquidity). The dense model
+handles this vocabulary mismatch and gains +0.133 NDCG@10 over BM25 (+57% relative) without any training on FiQA. BM25
+improves on TF-IDF mostly through tf saturation and moderate length normalisation. The low overlap between lexical and dense
+top-10 lists (16-17%) shows the methods find different answers, which suggests that combining them would help. For a RAG
+system on this kind of data, dense retrieval is clearly worth its cost: the one-time encoding is minutes, and the query-time
+cost is one small encoder pass. BM25 remains the right choice when the corpus changes constantly or no encoding budget
+exists. The agent layer worked reliably once the rules that matter (approvals, one agent at a time, numbers from tools)
+were enforced in code, not only stated in prompts.</p>
+
+<h2>8. Technical challenges</h2>
+<ul>
+<li><b>Disk space.</b> The C: drive had 2.2 GB free: the CUDA build of PyTorch failed with "No space left on device", so the
+project runs on CPU PyTorch installed with <code>--no-cache-dir</code>. The first scaling run filled the disk; subset embeddings
+are now sliced from the full-corpus embeddings and the workspace copy is a hard link to the cache.</li>
+<li><b>A silent tool failure became a hallucination.</b> A keyword clash in the run recorder made every <code>ask_user</code> call raise
+an error; the main agent retried 31 times and then wrote a generic "guide" instead of results. Fixed with a test and with main
+rule 10 (stop after two failures and report the error).</li>
+<li><b>Agents computing numbers.</b> Early reports contained percentages computed by the LLM ("114% better"). The evaluation tool
+now returns all differences and relative changes, and the rules forbid any arithmetic.</li>
+<li><b>Measure definitions.</b> Kendall tau over the union of two top-10 lists was negative because disjoint items count as
+discordant; it is now computed over answers common to both top-100 lists. Encoding time is recorded next to the embedding
+cache, so a cached run still reports the true encoding cost.</li>
+<li><b>Model access.</b> The each::labs model list shows media models only; the working chat model id was found by test calls.</li>
+<li><b>GUI.</b> The agent runs in a background thread; the main agent's questions block on an event that the Streamlit
+buttons release, and a fragment refreshes the monitor every second.</li>
+</ul>
+
+<h2>9. Conclusions and future work</h2>
+<p>The multi-agent workflow runs the full FiQA comparison from one natural-language request, with user approvals for the
+plan and for outlier removal, follow-up requests that rerun only the needed agents, a complete log of messages and LLM calls,
+and no dataset content sent to the LLM. Dense retrieval with all-MiniLM-L6-v2 is the clear winner (NDCG@10 0.368, Recall@100
+0.706) over BM25 (0.235, 0.514) and TF-IDF (0.168, 0.476), all differences significant; BM25 defaults k1 = 0.9, b = 0.4 are
+also the best on dev; outlier removal has a small effect. Future work: hybrid lexical + dense retrieval and a cross-encoder
+reranker, larger or finance-tuned embedding models with a GPU, approximate nearest-neighbour search for larger corpora, and
+measuring the effect of retrieval quality on the answers of a full RAG pipeline.</p>
+
+<h2>References</h2>
+<ol class="refs">
+<li>N. Thakur, N. Reimers, A. R&uuml;ckl&eacute;, A. Srivastava, I. Gurevych. BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models. NeurIPS Datasets and Benchmarks, 2021.</li>
+<li>M. Maia, S. Handschuh, A. Freitas, B. Davis, R. McDermott, M. Zarrouk, A. Balahur. WWW'18 Open Challenge: Financial Opinion Mining and Question Answering. WWW 2018 Companion.</li>
+<li>S. Robertson, H. Zaragoza. The Probabilistic Relevance Framework: BM25 and Beyond. Foundations and Trends in IR, 2009.</li>
+<li>N. Reimers, I. Gurevych. Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks. EMNLP 2019.</li>
+<li>W. Wang, F. Wei, L. Dong, H. Bao, N. Yang, M. Zhou. MiniLM: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers. NeurIPS 2020.</li>
+<li>K. J&auml;rvelin, J. Kek&auml;l&auml;inen. Cumulated Gain-based Evaluation of IR Techniques. ACM TOIS, 2002.</li>
+<li>F. Wilcoxon. Individual Comparisons by Ranking Methods. Biometrics Bulletin, 1945.</li>
+<li>Hugging Face. smolagents documentation, version 1.26.0. https://huggingface.co/docs/smolagents</li>
+</ol>
+
+<div class="page-break"></div>
+<h2>Figures</h2>
+<figure><img src="img/screen1_dataset.png" style="width:78%"><figcaption>Figure 2. Screen 1, Dataset Manager (filtered tables).</figcaption></figure>
+<figure><img src="img/screen2_workflow.png" style="width:85%"><figcaption>Figure 3. Screen 2, Workflow Runner &amp; Agent Monitor after the GUI run: all six agents done, the plan-approval exchange, and the start / report messages including the follow-up rerun of agents 5 and 6.</figcaption></figure>
+<figure><img src="img/screen3_results.png" style="width:80%"><figcaption>Figure 4. Screen 3, Results &amp; Analysis for run tag <code>main</code>.</figcaption></figure>
+<figure><img src="../../experiments/results/figures/k_effect.png"><figcaption>Figure 5. P@k, NDCG@k and Recall@k for k = 1 ... 100 (648 test questions).</figcaption></figure>
+<div class="two">
+<figure><img src="../../experiments/results/figures/bm25_grid.png"><figcaption>Figure 6. BM25 NDCG@10 on the dev questions for k1 &times; b.</figcaption></figure>
+<figure><img src="../../experiments/results/figures/ndcg_per_query_box.png"><figcaption>Per-question NDCG@10 of the three methods.</figcaption></figure>
+</div>
+<figure><img src="../../experiments/results/figures/outlier_effect.png"><figcaption>Figure 7. Quality with outliers kept and removed.</figcaption></figure>
+<figure><img src="../../experiments/results/figures/scaling_algorithms.png"><figcaption>Figure 8. Time, memory and NDCG@10 of each algorithm on 10 / 50 / 100% of the corpus.</figcaption></figure>
+<div class="two">
+<figure><img src="../../experiments/results/figures/scaling_steps.png"><figcaption>Figure 9. Time of each workflow step (tools only) per corpus fraction.</figcaption></figure>
+<figure><img src="../../experiments/results/figures/dense_encoding.png"><figcaption>Dense corpus encoding time on CPU.</figcaption></figure>
+</div>
+<figure><img src="../../experiments/results/figures/llm_usage.png"><figcaption>Figure 10. LLM calls and time per agent in a complete scripted run (log 20261213_131551).</figcaption></figure>
+
+</body>
+</html>
