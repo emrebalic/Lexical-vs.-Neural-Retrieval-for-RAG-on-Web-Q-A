@@ -1,0 +1,16 @@
+# Install PyTorch first (CUDA build for GPU, see README), then: pip install -r requirements.txt
+smolagents[openai]>=1.20
+python-dotenv>=1.0
+numpy>=1.26
+scipy>=1.13
+pandas>=2.2
+pyarrow>=16
+scikit-learn>=1.5
+sentence-transformers>=3.0
+huggingface_hub>=0.24
+psutil>=5.9
+streamlit>=1.38
+plotly>=5.22
+matplotlib>=3.9
+tqdm>=4.66
+pytest>=8.0

@@ -1,0 +1,31 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Data and generated artefacts (re-created by the tools)
+data/raw/*
+!data/raw/.gitkeep
+workspace/*
+!workspace/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# Experiment outputs: keep the final figures/tables, drop large intermediates
+experiments/results/*.npy
+experiments/results/*.pkl
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Submission archive
+TP_*.zip
