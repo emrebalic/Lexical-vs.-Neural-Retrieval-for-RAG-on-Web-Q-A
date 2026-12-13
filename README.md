@@ -58,6 +58,6 @@ FiQA-2018 from the BEIR benchmark – https://github.com/beir-cellar/beir
 
 ## Report and submission
 
-- `docs/report/report.html` is the report source; `docs/report/TP_25011610_report.pdf` is printed from it with Chrome
+- `docs/report/report.html` is the report source; `docs/report/TP_25011610_report.pdf` (at the top of the submission zip) is printed from it with Chrome
   (`chrome --headless=new --no-pdf-header-footer --print-to-pdf=docs\report\TP_25011610_report.pdf docs\report\report.html`).
-- `.venv\Scripts\python make_zip.py` builds `TP_25011610.zip`: the source, the report PDF and the logs of two complete runs.
+- `.venv\Scripts\python make_zip.py` builds `TP_25011610.zip`: the report PDF at the top and, in `source_code/`, the source and the logs of two complete runs.

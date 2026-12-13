@@ -50,7 +50,7 @@ Dense encoding was measured separately: 2,941 / 5,757 / 57,598 docs in 65 / 122 
   sit inside their sections, 9 pages in all; source `docs/report/report.html`). Follows the 12 report items of the
   assignment in order; every performance result of section 4 is given as a table (Tables 1-8) and a chart.
   Includes the dataset source URL.
-- [x] `TP_25011610.zip` built with `make_zip.py`: source, report PDF and two example run logs (2.7 MB, 76 files)
+- [x] `TP_25011610.zip` built with `make_zip.py`: the report PDF at the top and, in `source_code/`, the source and two example run logs
 - [x] GUI checked against section 2.7 of the assignment on 2026-12-13: every function of the three screens works;
   fixed the unreadable highlighted cells and the agreement table on Results & Analysis
 - [x] Demo preparation (2026-12-13): `docs/DEMO.md` lists how to change a parameter, add a report field and switch an
