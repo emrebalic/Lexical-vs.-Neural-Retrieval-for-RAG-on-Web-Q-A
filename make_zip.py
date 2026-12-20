@@ -21,8 +21,8 @@ def main() -> None:
     files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"],
                            capture_output=True, text=True, encoding="utf-8", check=True).stdout.split("\n")
     report = f"docs/report/{NAME}_report.pdf"
-    # DEMO.md: the owner's demo notes; the report PDF sits at the top, not twice
-    files = [f for f in files if f and Path(f).is_file() and f not in (f"{NAME}.zip", "docs/DEMO.md", report)]
+    # DEMO.md, SUNUM.md: the owner's presentation notes; the report PDF sits at the top, not twice
+    files = [f for f in files if f and Path(f).is_file() and f not in (f"{NAME}.zip", "docs/DEMO.md", "docs/SUNUM.md", "docs/Sunum_notlari.pdf", "docs/Claude_sohbet_ozeti.md", report)]
     logs = [f"logs/{kind}_{run}.jsonl" for run in EXAMPLE_RUNS for kind in ("run", "llm_calls")]
     if any(f == ".env" for f in files):
         raise SystemExit(".env would be included; check .gitignore")
